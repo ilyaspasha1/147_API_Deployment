@@ -20,17 +20,46 @@ app.get("/", (req, res) => {
   });
 });
 
+let databaseReady = false;
+let databasePromise = null;
+
+app.use(async (req, res, next) => {
+  try {
+    if (!databaseReady) {
+      if (!databasePromise) {
+        databasePromise = connectDatabase();
+      }
+
+      await databasePromise;
+      databaseReady = true;
+    }
+
+    next();
+  } catch (error) {
+    console.error("Database initialization failed:", error.message);
+
+    databasePromise = null;
+
+    return res.status(500).json({
+      message: "Database initialization failed."
+    });
+  }
+});
+
 app.use("/api", require("./routes/api"));
 
-async function startServer() {
-  await connectDatabase();
-  app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
-  });
-}
-
 if (require.main === module) {
-  startServer();
+  connectDatabase()
+    .then(() => {
+      databaseReady = true;
+      app.listen(PORT, () => {
+        console.log(`Server running at http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error("Failed to start server:", err.message);
+      process.exit(1);
+    });
 }
 
 module.exports = app;
